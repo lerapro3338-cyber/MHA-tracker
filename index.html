@@ -49,7 +49,7 @@
     h2 { margin: 0 0 6px 0; color: #1f5c3a; }
     .quote { color: #333; line-height: 1.4; }
     .stat { font-size: 14px; color: #777; margin: 0; }
-    .day { font-size: 36px; color: #2e8b57; margin: 6px 0; }
+    .day { font-size: 36px; color: #2e8b57; margin: 6px 0; font-weight: bold; }
     .row { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
     .choice {
       background: #f0f7f3;
@@ -63,8 +63,37 @@
       color: white;
       border-color: #2e8b57;
     }
+    .form-group {
+      margin-top: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .form-group label {
+      font-size: 13px;
+      color: #555;
+    }
+    .form-group input {
+      padding: 10px;
+      border-radius: 10px;
+      border: 1px solid #cfe3d7;
+      font-size: 15px;
+      outline: none;
+    }
+    .hidden { display: none; }
+    .status-period {
+      margin-top: 6px;
+      font-size: 14px;
+      color: #b05a7a;
+      font-weight: 500;
+    }
+    .status-info {
+      margin-top: 6px;
+      font-size: 14px;
+      color: #2e8b57;
+    }
     .chat-box {
-      height: 180px;
+      height: 220px;
       overflow-y: auto;
       background: #f7fbf9;
       border-radius: 12px;
@@ -72,13 +101,14 @@
       margin-top: 10px;
       display: flex;
       flex-direction: column;
-      gap: 6px;
+      gap: 8px;
     }
     .msg {
-      max-width: 80%;
+      max-width: 85%;
       padding: 8px 12px;
       border-radius: 14px;
       font-size: 14px;
+      line-height: 1.35;
     }
     .msg.me {
       align-self: flex-end;
@@ -112,7 +142,7 @@
       <img class="avatar" src="https://i.postimg.cc/tRDCrWxb/IMG-965d655e-4349-438b-9e09-319cf3295a47.jpg" alt="Изуку">
       <div>
         <h2>привет, <span id="user-name">друг</span>!</h2>
-        <p class="quote" id="quote">«Не сдавайся! Ты уже делаешь шаг вперёд.»</p>
+        <p class="quote" id="quote">«Э-это... Не сдавайся, ладно? Ты уже делаешь шаг вперёд...»</p>
       </div>
     </div>
     <button class="btn" onclick="randomQuote()">другая реплика</button>
@@ -122,8 +152,26 @@
   <div class="card">
     <p class="stat">текущий день цикла</p>
     <div class="day" id="cycle-day">день 1</div>
-    <p class="stat" id="cycle-info">отметь начало, чтобы считать дни</p>
-    <button class="btn btn-light" onclick="setCycleStart()">Отметить начало</button>
+    <p class="stat" id="cycle-info">нажми кнопку ниже, чтобы указать дату и настройки</p>
+    <p id="cycle-status" class="status-info"></p>
+
+    <button class="btn btn-light" onclick="toggleCycleForm()">Отметить начало / Настроить</button>
+
+    <div id="cycle-form" class="hidden">
+      <div class="form-group">
+        <label>Когда начались последние месячные:</label>
+        <input type="date" id="start-date">
+      </div>
+      <div class="form-group">
+        <label>Сколько дней длятся месячные:</label>
+        <input type="number" id="period-len" min="1" max="14" value="5">
+      </div>
+      <div class="form-group">
+        <label>Средняя длина цикла (в днях):</label>
+        <input type="number" id="cycle-len" min="20" max="60" value="28">
+      </div>
+      <button class="btn" onclick="saveCycle()">Сохранить</button>
+    </div>
   </div>
 
   <!-- Самочувствие -->
@@ -135,6 +183,7 @@
       <div class="choice" onclick="setWellbeing('нормально', this)">нормально</div>
       <div class="choice" onclick="setWellbeing('плохо', this)">плохо</div>
       <div class="choice" onclick="setWellbeing('устал(а)', this)">устал(а)</div>
+      <div class="choice" onclick="setWellbeing('болит живот', this)">болит живот</div>
     </div>
   </div>
 
@@ -144,7 +193,7 @@
     <div class="chat-box" id="chat-box"></div>
     <div class="chat-input">
       <input id="chat-input" placeholder="Напиши сообщение..." onkeydown="if(event.key==='Enter') sendMessage()">
-      <button class="btn" onclick="sendMessage()">→</button>
+      <button class="btn" onclick="sendMessage()" style="margin-top:0;">→</button>
     </div>
   </div>
 
@@ -156,36 +205,111 @@
     const user = tg.initDataUnsafe?.user;
     if (user) document.getElementById('user-name').textContent = user.first_name;
 
+    // Реплики Изуку (стеснительные и заботливые)
     const quotes = [
-      "«Не сдавайся! Ты уже делаешь шаг вперёд.»",
-      "«Я рядом. Если нужно выговориться — просто напиши.»",
-      "«Не сравнивай себя с другими. Ты идёшь своим путём.»",
-      "«Отдохни немного. Ты заслужил(а) паузу.»",
-      "«Всё будет хорошо. Даже если сейчас страшно — ты справишься.»"
+      "«Э-это... Не сдавайся, ладно? Ты уже делаешь шаг вперёд...»",
+      "«П-прости, если лезу не в своё дело... но я правда рядом. Если хочешь поговорить...»",
+      "«Не надо сравнивать себя с другими! Т-ты идёшь своим путём, честно...»",
+      "«Может, отдохнёшь немного? Т-ты заслужила паузу... я принесу плед, если надо...»",
+      "«Всё будет хорошо! Даже если сейчас страшно... я в тебя верю. П-правда!»"
     ];
     function randomQuote() {
       document.getElementById('quote').textContent =
         quotes[Math.floor(Math.random() * quotes.length)];
     }
 
-    function updateCycle() {
+    // --- Цикл ---
+    function parseLocalDate(str) {
+      const [y, m, d] = str.split('-').map(Number);
+      return new Date(y, m - 1, d);
+    }
+
+    function formatDateRu(date) {
+      return date.toLocaleDateString('ru-RU', { day: 'numeric', month: 'long', year: 'numeric' });
+    }
+
+    function toggleCycleForm() {
+      const form = document.getElementById('cycle-form');
+      form.classList.toggle('hidden');
+      // Подставить сохранённые значения при открытии
       const start = localStorage.getItem('cycleStart');
-      const el = document.getElementById('cycle-day');
-      const info = document.getElementById('cycle-info');
-      if (!start) {
-        el.textContent = 'день 1';
-        info.textContent = 'отметь начало, чтобы считать дни';
+      if (start) document.getElementById('start-date').value = start;
+      const pl = localStorage.getItem('periodLen');
+      if (pl) document.getElementById('period-len').value = pl;
+      const cl = localStorage.getItem('cycleLen');
+      if (cl) document.getElementById('cycle-len').value = cl;
+    }
+
+    function saveCycle() {
+      const startVal = document.getElementById('start-date').value;
+      const periodLen = parseInt(document.getElementById('period-len').value, 10) || 5;
+      const cycleLen = parseInt(document.getElementById('cycle-len').value, 10) || 28;
+
+      if (!startVal) {
+        alert('Выбери дату начала, пожалуйста!');
         return;
       }
-      const days = Math.floor((Date.now() - new Date(start)) / 86400000) + 1;
-      el.textContent = 'день ' + days;
-      info.textContent = 'с ' + new Date(start).toLocaleDateString('ru-RU');
-    }
-    function setCycleStart() {
-      localStorage.setItem('cycleStart', new Date().toISOString());
+
+      localStorage.setItem('cycleStart', startVal);
+      localStorage.setItem('periodLen', periodLen);
+      localStorage.setItem('cycleLen', cycleLen);
+
+      document.getElementById('cycle-form').classList.add('hidden');
       updateCycle();
     }
 
+    function updateCycle() {
+      const startStr = localStorage.getItem('cycleStart');
+      const periodLen = parseInt(localStorage.getItem('periodLen'), 10) || 5;
+      const cycleLen = parseInt(localStorage.getItem('cycleLen'), 10) || 28;
+
+      const elDay = document.getElementById('cycle-day');
+      const elInfo = document.getElementById('cycle-info');
+      const elStatus = document.getElementById('cycle-status');
+
+      if (!startStr) {
+        elDay.textContent = 'день —';
+        elInfo.textContent = 'нажми «Отметить начало / Настроить» и укажи дату';
+        elStatus.textContent = '';
+        elStatus.className = 'status-info';
+        return;
+      }
+
+      const startDate = parseLocalDate(startStr);
+      const today = new Date();
+      today.setHours(0, 0, 0, 0);
+      startDate.setHours(0, 0, 0, 0);
+
+      let diff = Math.round((today - startDate) / 86400000);
+
+      if (diff < 0) {
+        elDay.textContent = 'день 1';
+        elInfo.textContent = 'дата начала в будущем — выбери другую';
+        elStatus.textContent = '';
+        return;
+      }
+
+      // День цикла (если прошло больше длины цикла, считаем текущий цикл по модулю, но подскажем дату следующих)
+      const cycleDay = (diff % cycleLen) + 1;
+      elDay.textContent = 'день ' + cycleDay;
+      elInfo.textContent = 'начало: ' + formatDateRu(startDate) + ' (длительность: ' + periodLen + ' дн., цикл: ' + cycleLen + ' дн.)';
+
+      // Идут ли месячные
+      if (cycleDay <= periodLen) {
+        elStatus.textContent = 'Сейчас идут месячные (день ' + cycleDay + ' из ' + periodLen + '). Береги себя 💚';
+        elStatus.className = 'status-period';
+      } else {
+        // Дата следующих месячных от последнего начала + cycleLen * n
+        const cyclesPassed = Math.floor(diff / cycleLen);
+        const nextStart = new Date(startDate);
+        nextStart.setDate(startDate.getDate() + (cyclesPassed + 1) * cycleLen);
+        const daysLeft = Math.round((nextStart - today) / 86400000);
+        elStatus.textContent = 'До следующих месячных примерно ' + daysLeft + ' дн. (' + formatDateRu(nextStart) + ')';
+        elStatus.className = 'status-info';
+      }
+    }
+
+    // --- Самочувствие ---
     function setWellbeing(val, el) {
       const today = new Date().toDateString();
       localStorage.setItem('wellbeing_' + today, val);
@@ -194,26 +318,91 @@
         .forEach(c => c.classList.remove('active'));
       el.classList.add('active');
     }
+
     function loadWellbeing() {
       const today = new Date().toDateString();
       const val = localStorage.getItem('wellbeing_' + today);
-      if (val) document.getElementById('wellbeing-text').textContent = 'сегодня: ' + val;
+      if (val) {
+        document.getElementById('wellbeing-text').textContent = 'сегодня: ' + val;
+        document.querySelectorAll('#wellbeing-choices .choice').forEach(c => {
+          if (c.textContent === val) c.classList.add('active');
+        });
+      }
     }
 
+    // --- Чат с Изуку (стеснительно, смущённо, заботливо) ---
     const replies = [
-      { keys: ['устал', 'устала'], text: "«Ты много сделал(а). Отдохни, я побуду рядом.»" },
-      { keys: ['грустно', 'плохо'], text: "«Мне жаль, что тебе тяжело. Ты не один(а).»" },
-      { keys: ['привет', 'здравствуй', 'хай'], text: "«Привет! Рад тебя видеть. Как ты сегодня?»" },
-      { keys: ['спасибо'], text: "«Всегда рад помочь!»" },
-      { keys: ['как дела', 'как ты'], text: "«Всё хорошо, спасибо! А у тебя как?»" }
+      {
+        keys: ['привет', 'здравствуй', 'хай', 'доброе утро', 'добрый день'],
+        answers: [
+          "«П-привет... *краснеет* Я рад, что ты зашла. Как ты сегодня?»",
+          "«Ой! Привет-привет... *смущённо улыбается* Я как раз думал о тебе. Ты как?»",
+          "«З-здравствуй... *нервно поправляет волосы* Рад тебя видеть!»"
+        ]
+      },
+      {
+        keys: ['устал', 'устала', 'нет сил', 'вымоталась', 'сонный', 'сонная'],
+        answers: [
+          "«Т-ты много сделала... Пожалуйста, отдохни. Я могу принести плед и тёплый чай, если хочешь... *краснеет*»",
+          "«Ой... Тебе нужно прилечь. Не перегружай себя, ладно? Я побуду рядом...»",
+          "«М-может, поспишь немного? Я разбужу, если что... *стеснительно улыбается*»"
+        ]
+      },
+      {
+        keys: ['грустно', 'плохо', 'плачу', 'тоска', 'тяжело', 'обидно'],
+        answers: [
+          "«Э-это... Мне жаль, что тебе тяжело. Ты не одна, слышишь? Я рядом... *протягивает руку*»",
+          "«П-прости, что не знаю правильных слов... Но я выслушаю всё, что ты захочешь сказать. Честно.»",
+          "«Обними плед покрепче... и знай, что ты справишься. Я верю в тебя... *краснеет*»"
+        ]
+      },
+      {
+        keys: ['живот', 'болит', 'месячные', 'критические', 'цикл', 'спазм'],
+        answers: [
+          "«О-ой... *сильно краснеет* Т-тебе нужна грелка? И... может, шоколадка? Я сейчас принесу, подожди!»",
+          "«П-подожди, не вставай резко... *смущённо отводит взгляд* Ложись удобнее, я принесу тёплое одеяло...»",
+          "«Э-это... Если болит, лучше полежать. Я... я могу посидеть рядом, если хочешь... *заикается*»"
+        ]
+      },
+      {
+        keys: ['спасибо', 'благодарю'],
+        answers: [
+          "«Н-не за что... *смущённо улыбается* Я рад помочь.»",
+          "«Ой, да ничего... Правда. Обращайся, ладно?»"
+        ]
+      },
+      {
+        keys: ['как дела', 'как ты', 'что делаешь'],
+        answers: [
+          "«Всё х-хорошо, спасибо... *немного нервничает* Я тут записывал кое-что... А ты как?»",
+          "«Н-нормально! Только немного стесняюсь... *краснеет* Как твои дела?»"
+        ]
+      },
+      {
+        keys: ['люблю', 'скучаю', 'нравишься'],
+        answers: [
+          "«Ч-что?! *краснеет до ушей* Я... я тоже... э-это... *прячет лицо в ладонях*»",
+          "«П-правда?.. *смущённо улыбается и отводит взгляд* Ты меня совсем смутила...»"
+        ]
+      }
     ];
+
     function izuReply(msg) {
       const m = msg.toLowerCase();
       for (const r of replies) {
-        if (r.keys.some(k => m.includes(k))) return r.text;
+        if (r.keys.some(k => m.includes(k))) {
+          return r.answers[Math.floor(Math.random() * r.answers.length)];
+        }
       }
-      return "«Я слышу тебя. Расскажи подробнее, если хочешь.»";
+      const fallback = [
+        "«Э-это... Я слышу тебя. Расскажи подробнее, если хочешь... *внимательно смотрит*»",
+        "«П-понял... *кивает* А что ты при этом чувствуешь?»",
+        "«Я рядом. Если хочешь что-то сказать — я слушаю... *стеснительно улыбается*»",
+        "«Хм... *задумчиво кивает* Спасибо, что поделилась. Я запомню.»"
+      ];
+      return fallback[Math.floor(Math.random() * fallback.length)];
     }
+
     function addMsg(text, cls) {
       const box = document.getElementById('chat-box');
       const div = document.createElement('div');
@@ -222,18 +411,20 @@
       box.appendChild(div);
       box.scrollTop = box.scrollHeight;
     }
+
     function sendMessage() {
       const input = document.getElementById('chat-input');
       const text = input.value.trim();
       if (!text) return;
       addMsg(text, 'me');
       input.value = '';
-      setTimeout(() => addMsg(izuReply(text), 'izu'), 400);
+      setTimeout(() => addMsg(izuReply(text), 'izu'), 500);
     }
 
+    // Инициализация
     updateCycle();
     loadWellbeing();
-    addMsg("«Привет! Я Изуку. Как ты?»", 'izu');
+    addMsg("«П-привет... Я Изуку. Как ты себя чувствуешь? *стеснительно улыбается*»", 'izu');
   </script>
 </body>
 </html>
